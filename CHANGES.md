@@ -5,6 +5,7 @@ CHANGELOG
 ------------------
 * Moodle 5.1 compatible version
 * [BUG] #8668 - Fix slot print with fullname 
+* [FIXED] Group slot booking no longer times out: suppress the group membership observer while the organizer itself (un)registers members, preventing re-entrant registration across members and slots
 
 5.0.0 (2025-06-08)
 ------------------

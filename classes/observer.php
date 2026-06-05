@@ -35,6 +35,49 @@ use mod_grouptool\event\registration_deleted;
  */
 class mod_organizer_observer {
     /**
+     * Re-entrancy guard depth for group membership changes initiated by the organizer itself.
+     *
+     * The organizer's (un)registration flow adds and removes course group members via
+     * organizer_groupsynchronization(), which fires core's group_member_added / group_member_removed
+     * events. Those events are observed below to keep appointments in sync with group memberships.
+     * When the membership change originated from the organizer's own booking flow the appointment is
+     * already handled, so the observer must not re-enter it. This counter is raised around those
+     * internal calls so the observers can detect and skip them.
+     *
+     * @var int
+     */
+    protected static $internalgroupsyncdepth = 0;
+
+    /**
+     * Marks the start of a group membership change initiated by the organizer itself.
+     *
+     * @return void
+     */
+    public static function start_internal_groupsync() {
+        self::$internalgroupsyncdepth++;
+    }
+
+    /**
+     * Marks the end of a group membership change initiated by the organizer itself.
+     *
+     * @return void
+     */
+    public static function stop_internal_groupsync() {
+        if (self::$internalgroupsyncdepth > 0) {
+            self::$internalgroupsyncdepth--;
+        }
+    }
+
+    /**
+     * Whether the current group membership change was initiated by the organizer itself.
+     *
+     * @return bool true if the change originated from the organizer's own (un)registration flow
+     */
+    public static function is_internal_groupsync() {
+        return self::$internalgroupsyncdepth > 0;
+    }
+
+    /**
      * Triggered via user_enrolment_deleted event.
      *
      * @param user_enrolment_deleted $event
@@ -108,6 +151,12 @@ class mod_organizer_observer {
     public static function group_member_added(group_member_added $event) {
         global $DB;
 
+        // Skip changes the organizer triggered itself; the appointment is already being handled by
+        // the (un)registration flow and re-entering it here would recurse over members and slots.
+        if (self::is_internal_groupsync()) {
+            return true;
+        }
+
         $groupid = $event->objectid;
         $userid = $event->relateduserid;
 
@@ -164,6 +213,12 @@ class mod_organizer_observer {
      */
     public static function group_member_removed(group_member_removed $event) {
         global $DB;
+
+        // Skip changes the organizer triggered itself; the appointment is already being handled by
+        // the (un)registration flow and re-entering it here would recurse over members and slots.
+        if (self::is_internal_groupsync()) {
+            return true;
+        }
 
         $groupid = $event->objectid;
         $userid = $event->relateduserid;

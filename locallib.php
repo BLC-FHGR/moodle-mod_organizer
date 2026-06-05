@@ -2227,10 +2227,20 @@ function organizer_groupsynchronization($slotid, $userid, $action) {
         $coursegroup = organizer_create_coursegroup($slot);
         // Present slot trainers included, makes trainer 'add' redundant.
     }
-    if ($action == 'add') {
-        groups_add_member($coursegroup, $userid);
-    } else {
-        groups_remove_member($coursegroup, $userid);
+    // The group membership change below fires core's group_member_added / group_member_removed
+    // events, which mod_organizer observes to keep appointments in sync with group memberships.
+    // When the change originates from the organizer's own (un)registration flow the appointment is
+    // already being handled here, so suppress the observer to avoid re-entering the booking logic
+    // (which otherwise recurses across every group member and slot and times out).
+    mod_organizer_observer::start_internal_groupsync();
+    try {
+        if ($action == 'add') {
+            groups_add_member($coursegroup, $userid);
+        } else {
+            groups_remove_member($coursegroup, $userid);
+        }
+    } finally {
+        mod_organizer_observer::stop_internal_groupsync();
     }
 
     return true;
